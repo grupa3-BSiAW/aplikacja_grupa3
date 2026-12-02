@@ -60,4 +60,3 @@ jobs:
         with:
           app-name: ${{ vars.WEBAPP_NAME }}
           images: ${{ env.IMAGE }}:${{ github.sha }}
- 
