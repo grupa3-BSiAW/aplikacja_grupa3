@@ -70,18 +70,21 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Zezwol IP runnera
+        
+      - name: Zezwol IP runnera i pobierz adres aplikacji
         run: |
           IP=$(curl -s https://api.ipify.org)
           echo "IP runnera: $IP"
           az webapp config access-restriction add -g $RESOURCE_GROUP -n $WEBAPP_NAME \
             --rule-name gh-runner --action Allow --ip-address $IP/32 --priority 50
+          HOST=$(az webapp show -g $RESOURCE_GROUP -n $WEBAPP_NAME --query defaultHostName -o tsv)
+          echo "Adres aplikacji: $HOST"
+          echo "APP_URL=https://$HOST" >> $GITHUB_ENV
 
       - name: Poczekaj az kontener wstanie
         run: |
           for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" https://$WEBAPP_NAME.azurewebsites.net/ || true)
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$APP_URL/" || true)
             echo "proba $i: HTTP $code"
             if [ "$code" -ge 200 ] && [ "$code" -lt 500 ]; then exit 0; fi
             sleep 10
@@ -92,7 +95,7 @@ jobs:
       - name: ZAP baseline scan
         uses: zaproxy/action-baseline@v0.14.0
         with:
-          target: https://${{ env.WEBAPP_NAME }}.azurewebsites.net
+          target: ${{ env.APP_URL }}
           fail_action: false
           artifact_name: zap_scan
 
