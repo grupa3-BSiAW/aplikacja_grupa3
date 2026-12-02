@@ -1,4 +1,4 @@
-name: deploy
+name: deploy-dev
 
 on:
   push:
@@ -20,9 +20,18 @@ jobs:
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-   
     steps:
       - uses: actions/checkout@v4
+
+      - name: Ustaw Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Zbuduj binarke bin/czat
+        run: |
+          mkdir -p bin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o bin/czat .
 
       - name: Zaloguj do Azure
         uses: azure/login@v2
