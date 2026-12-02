@@ -60,4 +60,32 @@ jobs:
         with:
           app-name: ${{ vars.WEBAPP_NAME }}
           images: ${{ env.IMAGE }}:${{ github.sha }}
- 
+  dast:
+      if: github.ref == 'refs/heads/dev'
+      needs: [deploy]
+      runs-on: ubuntu-latest
+      environment: dev
+      permissions:
+        id-token: write
+        contents: read
+        issues: write
+      steps:
+        - uses: azure/login@v2
+          with:
+            client-id: ${{ secrets.AZURE_CLIENT_ID }}
+            tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+            subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        - name: Zezwol IP runnera
+          run: |
+            IP=$(curl -s https://api.ipify.org)
+            az webapp config access-restriction add -g ${{ vars.RG }} -n ${{ vars.APP }} \
+              --slot dev --rule-name gh-runner --action Allow --ip-address $IP/32 --priority 50
+        - uses: zaproxy/action-baseline@v0.14.0
+          with:
+            target: https://${{ vars.APP }}-dev.azurewebsites.net
+            fail_action: false
+        - name: Usun IP runnera
+          if: always()
+          run: |
+            az webapp config access-restriction remove -g ${{ vars.RG }} -n ${{ vars.APP }} \
+              --slot dev --rule-name gh-runner
