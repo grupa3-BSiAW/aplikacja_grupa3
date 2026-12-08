@@ -43,7 +43,7 @@ func formatujDate(t time.Time) string {
 }
 
 func stronaCzatu(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
-	renderuj(w, "czat", map[string]any{"User": u})
+	renderuj(w, r, "czat", map[string]any{"User": u})
 }
 
 func listaWiadomosci(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {

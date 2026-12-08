@@ -1,10 +1,14 @@
 package main
 
 import (
+	"database/sql"
+	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type WiadomoscPanel struct {
@@ -14,6 +18,17 @@ type WiadomoscPanel struct {
 	Zdjecie   string
 	Data      string
 	Edytowana bool
+}
+
+type WpisAudytu struct {
+	Data     string
+	Login    string
+	Akcja    string
+	Obiekt   string
+	ObiektID int
+	Stara    string
+	Nowa     string
+	IP       string
 }
 
 var komunikatyPanelu = map[string]string{
@@ -62,6 +77,7 @@ func stronaPanelu(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 	}
 
 	uzytkownicy := []Uzytkownik{}
+	audyt := []WpisAudytu{}
 	if u.JestAdminem() {
 		wiersze2, err := db.Query("SELECT id, login, email, rola, zablokowany FROM uzytkownicy ORDER BY id")
 		if err != nil {
@@ -77,12 +93,31 @@ func stronaPanelu(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 			}
 			uzytkownicy = append(uzytkownicy, uz)
 		}
+
+		wiersze3, err := db.Query(`SELECT data, login, akcja, obiekt, obiekt_id, stara_wartosc, nowa_wartosc, ip
+			FROM audit_log ORDER BY id DESC LIMIT 50`)
+		if err != nil {
+			blad500(w, err)
+			return
+		}
+		defer wiersze3.Close()
+		for wiersze3.Next() {
+			var wpis WpisAudytu
+			var data time.Time
+			if err := wiersze3.Scan(&data, &wpis.Login, &wpis.Akcja, &wpis.Obiekt, &wpis.ObiektID, &wpis.Stara, &wpis.Nowa, &wpis.IP); err != nil {
+				blad500(w, err)
+				return
+			}
+			wpis.Data = data.In(strefa).Format("02.01.2006 15:04:05")
+			audyt = append(audyt, wpis)
+		}
 	}
 
-	renderuj(w, "panel", map[string]any{
+	renderuj(w, r, "panel", map[string]any{
 		"User":        u,
 		"Wiadomosci":  wiadomosci,
 		"Uzytkownicy": uzytkownicy,
+		"Audyt":       audyt,
 		"Szukaj":      szukaj,
 		"Info":        komunikatyPanelu[r.URL.Query().Get("info")],
 	})
@@ -95,6 +130,15 @@ func edytujWiadomosc(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 		return
 	}
 	tresc := strings.TrimSpace(r.FormValue("tresc"))
+	if utf8.RuneCountInString(tresc) > 1000 {
+		http.Error(w, "Wiadomość jest za długa", http.StatusBadRequest)
+		return
+	}
+	var stara string
+	if err := db.QueryRow("SELECT tresc FROM wiadomosci WHERE id = $1", id).Scan(&stara); err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	wynik, err := db.Exec(`UPDATE wiadomosci SET tresc = $1, edytowana = true
 		WHERE id = $2 AND ($1 <> '' OR zdjecie <> '')`, tresc, id)
 	if err != nil {
@@ -105,6 +149,7 @@ func edytujWiadomosc(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 		wrocDoPanelu(w, r, "pusta")
 		return
 	}
+	zapiszAudyt(r, u, "edycja_wiadomosci", "wiadomosc", id, stara, tresc)
 	wrocDoPanelu(w, r, "zapisano")
 }
 
@@ -114,10 +159,15 @@ func usunWiadomosc(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 		http.NotFound(w, r)
 		return
 	}
-	var zdjecie string
-	err := db.QueryRow("DELETE FROM wiadomosci WHERE id = $1 RETURNING zdjecie", id).Scan(&zdjecie)
+	var tresc, zdjecie string
+	err := db.QueryRow("DELETE FROM wiadomosci WHERE id = $1 RETURNING tresc, zdjecie", id).Scan(&tresc, &zdjecie)
 	if err == nil {
 		usunPlikZdjecia(zdjecie)
+		stara := tresc
+		if zdjecie != "" {
+			stara += " [zdjecie: " + zdjecie + "]"
+		}
+		zapiszAudyt(r, u, "usuniecie_wiadomosci", "wiadomosc", id, stara, "")
 	}
 	wrocDoPanelu(w, r, "usunieto")
 }
@@ -136,6 +186,7 @@ func usunZdjecie(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 	db.Exec("UPDATE wiadomosci SET zdjecie = '', edytowana = true WHERE id = $1", id)
 	db.Exec("DELETE FROM wiadomosci WHERE id = $1 AND tresc = ''", id)
 	usunPlikZdjecia(zdjecie)
+	zapiszAudyt(r, u, "usuniecie_zdjecia", "wiadomosc", id, zdjecie, "")
 	wrocDoPanelu(w, r, "zdjecie")
 }
 
@@ -146,10 +197,16 @@ func zmienRole(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 		http.Error(w, "Niepoprawne dane", http.StatusBadRequest)
 		return
 	}
+	var stara string
+	if err := db.QueryRow("SELECT rola FROM uzytkownicy WHERE id = $1", id).Scan(&stara); err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	if _, err := db.Exec("UPDATE uzytkownicy SET rola = $1 WHERE id = $2", rola, id); err != nil {
 		blad500(w, err)
 		return
 	}
+	zapiszAudyt(r, u, "zmiana_roli", "uzytkownik", id, stara, rola)
 	wrocDoPanelu(w, r, "rola")
 }
 
@@ -159,10 +216,36 @@ func zmienBlokade(w http.ResponseWriter, r *http.Request, u *Uzytkownik) {
 		http.Error(w, "Niepoprawne dane", http.StatusBadRequest)
 		return
 	}
-	if _, err := db.Exec("UPDATE uzytkownicy SET zablokowany = NOT zablokowany WHERE id = $1", id); err != nil {
+	var zablokowany bool
+	err := db.QueryRow("UPDATE uzytkownicy SET zablokowany = NOT zablokowany WHERE id = $1 RETURNING zablokowany", id).Scan(&zablokowany)
+	if err == sql.ErrNoRows {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
 		blad500(w, err)
 		return
 	}
 	db.Exec("DELETE FROM sesje WHERE uzytkownik_id = $1", id)
+	zapiszAudyt(r, u, "blokada", "uzytkownik", id, strconv.FormatBool(!zablokowany), strconv.FormatBool(zablokowany))
 	wrocDoPanelu(w, r, "blokada")
+}
+
+func adresIP(r *http.Request) string {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	if przekazany := r.Header.Get("X-Forwarded-For"); przekazany != "" {
+		ip += " (X-Forwarded-For: " + przekazany + ")"
+	}
+	return ip
+}
+
+func zapiszAudyt(r *http.Request, u *Uzytkownik, akcja, obiekt string, obiektID int, stara, nowa string) {
+	_, err := db.Exec(`INSERT INTO audit_log (uzytkownik_id, login, akcja, obiekt, obiekt_id, stara_wartosc, nowa_wartosc, ip)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, u.ID, u.Login, akcja, obiekt, obiektID, stara, nowa, adresIP(r))
+	if err != nil {
+		log.Println("nie udalo sie zapisac audytu:", err)
+	}
 }
