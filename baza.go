@@ -47,6 +47,19 @@ CREATE TABLE IF NOT EXISTS wiadomosci (
 	edytowana BOOLEAN NOT NULL DEFAULT false
 );
 
+CREATE TABLE IF NOT EXISTS audit_log (
+	id SERIAL PRIMARY KEY,
+	uzytkownik_id INT REFERENCES uzytkownicy(id) ON DELETE SET NULL,
+	login VARCHAR(30) NOT NULL,
+	akcja VARCHAR(50) NOT NULL,
+	obiekt VARCHAR(30) NOT NULL,
+	obiekt_id INT NOT NULL,
+	stara_wartosc TEXT NOT NULL DEFAULT '',
+	nowa_wartosc TEXT NOT NULL DEFAULT '',
+	ip VARCHAR(300) NOT NULL,
+	data TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS resety_hasel (
 	token VARCHAR(64) PRIMARY KEY,
 	uzytkownik_id INT NOT NULL REFERENCES uzytkownicy(id) ON DELETE CASCADE,
