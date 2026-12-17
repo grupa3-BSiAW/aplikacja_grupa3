@@ -25,20 +25,23 @@
         <td>{{.Data}}{{if .Edytowana}}<br><small>edytowana</small>{{end}}</td>
         <td>
             <form method="post" action="/panel/wiadomosci/{{.ID}}/edytuj" id="edycja{{.ID}}">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 <textarea name="tresc" rows="2" maxlength="1000">{{.Tresc}}</textarea>
             </form>
         </td>
         <td>
             {{if .Zdjecie}}
             <a href="/zdjecia/{{.Zdjecie}}" target="_blank"><img src="/zdjecia/{{.Zdjecie}}" class="miniatura" alt="zdjęcie"></a>
-            <form method="post" action="/panel/wiadomosci/{{.ID}}/usun-zdjecie" onsubmit="return confirm('Usunąć zdjęcie?')">
+            <form method="post" action="/panel/wiadomosci/{{.ID}}/usun-zdjecie" class="potwierdz" data-pytanie="Usunąć zdjęcie?">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 <button type="submit" class="maly czerwony">Usuń zdjęcie</button>
             </form>
             {{else}}-{{end}}
         </td>
         <td>
             <button type="submit" form="edycja{{.ID}}" class="maly">Zapisz</button>
-            <form method="post" action="/panel/wiadomosci/{{.ID}}/usun" onsubmit="return confirm('Na pewno usunąć wiadomość?')">
+            <form method="post" action="/panel/wiadomosci/{{.ID}}/usun" class="potwierdz" data-pytanie="Na pewno usunąć wiadomość?">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 <button type="submit" class="maly czerwony">Usuń</button>
             </form>
         </td>
@@ -67,6 +70,7 @@
             {{.Rola}} (ty)
             {{else}}
             <form method="post" action="/panel/uzytkownicy/{{.ID}}/rola" class="w-linii">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 <select name="rola">
                     <option value="user" {{if eq .Rola "user"}}selected{{end}}>użytkownik</option>
                     <option value="moderator" {{if eq .Rola "moderator"}}selected{{end}}>moderator</option>
@@ -80,6 +84,7 @@
         <td>
             {{if ne .ID $.User.ID}}
             <form method="post" action="/panel/uzytkownicy/{{.ID}}/blokada">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 {{if .Zablokowany}}
                 <button type="submit" class="maly">Odblokuj</button>
                 {{else}}
@@ -91,5 +96,31 @@
     </tr>
     {{end}}
 </table>
+
+<h3>Historia zmian</h3>
+<table>
+    <tr>
+        <th>Kiedy</th>
+        <th>Kto</th>
+        <th>Co</th>
+        <th>Stara wartość</th>
+        <th>Nowa wartość</th>
+        <th>IP</th>
+    </tr>
+    {{range .Audyt}}
+    <tr>
+        <td>{{.Data}}</td>
+        <td>{{.Login}}</td>
+        <td>{{.Akcja}} ({{.Obiekt}} #{{.ObiektID}})</td>
+        <td>{{.Stara}}</td>
+        <td>{{.Nowa}}</td>
+        <td>{{.IP}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="6">Brak wpisów</td></tr>
+    {{end}}
+</table>
 {{end}}
+
+<script src="/static/panel.js"></script>
 {{end}}

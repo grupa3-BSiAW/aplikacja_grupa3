@@ -8,6 +8,7 @@
     {{else}}
     <p>Podaj email, którego użyłeś przy rejestracji. Wyślemy na niego link do ustawienia nowego hasła.</p>
     <form method="post" action="/zapomnialem">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <label>Email</label>
         <input type="email" name="email" required autofocus>
         <button type="submit">Wyślij link</button>

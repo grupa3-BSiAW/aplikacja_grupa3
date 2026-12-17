@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{template "tytul" .}} - Czat</title>
     <link rel="stylesheet" href="/static/style.css">
+    <meta name="csrf-token" content="{{.CSRF}}">
 </head>
 <body>
     <div class="top">
@@ -14,6 +15,7 @@
             <span>Zalogowany jako <b>{{.User.Login}}</b></span>
             {{if .User.JestModeratorem}}<a href="/panel" class="przycisk-link">Panel</a>{{end}}
             <form action="/wyloguj" method="post">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                 <button type="submit">Wyloguj</button>
             </form>
         </div>

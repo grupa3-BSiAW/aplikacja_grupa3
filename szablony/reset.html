@@ -9,6 +9,7 @@
     {{else}}
     {{if .Blad}}<p class="blad">{{.Blad}}</p>{{end}}
     <form method="post" action="/reset">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <input type="hidden" name="token" value="{{.Token}}">
         <label>Nowe hasło</label>
         <input type="password" name="haslo" minlength="8" required autofocus>

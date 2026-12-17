@@ -86,7 +86,15 @@ func main() {
 	mux.HandleFunc("POST /panel/uzytkownicy/{id}/blokada", tylkoAdmin(zmienBlokade))
 
 	log.Println("serwer dziala na " + adresStrony)
-	log.Fatal(http.ListenAndServe(":"+port, http.NewCrossOriginProtection().Handler(mux)))
+	serwer := &http.Server{
+		Addr:              ":" + port,
+		Handler:           naglowki(csrf(http.NewCrossOriginProtection().Handler(mux))),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	log.Fatal(serwer.ListenAndServe())
 }
 
 func wczytajSzablony() {
@@ -95,7 +103,8 @@ func wczytajSzablony() {
 	}
 }
 
-func renderuj(w http.ResponseWriter, nazwa string, dane map[string]any) {
+func renderuj(w http.ResponseWriter, r *http.Request, nazwa string, dane map[string]any) {
+	dane["CSRF"] = tokenCSRF(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := szablony[nazwa].ExecuteTemplate(w, "base", dane); err != nil {
 		log.Println("blad szablonu:", err)
