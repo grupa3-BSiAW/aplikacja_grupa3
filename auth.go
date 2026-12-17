@@ -109,7 +109,7 @@ func tylkoZalogowani(h handlerZUzytkownikiem) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u := aktualnyUzytkownik(r)
 		if u == nil {
-			if strings.HasPrefix(r.URL.Path, "/api/") {
+			if r.Method != http.MethodGet || strings.HasPrefix(r.URL.Path, "/api/") {
 				http.Error(w, "Musisz się zalogować", http.StatusUnauthorized)
 				return
 			}
@@ -149,7 +149,7 @@ func stronaLogowania(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("info") == "haslo" {
 		dane["Info"] = "Hasło zostało zmienione, możesz się zalogować"
 	}
-	renderuj(w, "login", dane)
+	renderuj(w, r, "login", dane)
 }
 
 func logowanie(w http.ResponseWriter, r *http.Request) {
@@ -161,11 +161,11 @@ func logowanie(w http.ResponseWriter, r *http.Request) {
 	var zablokowany bool
 	err := db.QueryRow("SELECT id, haslo, zablokowany FROM uzytkownicy WHERE lower(login) = lower($1)", login).Scan(&id, &zapisane, &zablokowany)
 	if err != nil || !sprawdzHaslo(haslo, zapisane) {
-		renderuj(w, "login", map[string]any{"Blad": "Zły login lub hasło", "Login": login})
+		renderuj(w, r, "login", map[string]any{"Blad": "Zły login lub hasło", "Login": login})
 		return
 	}
 	if zablokowany {
-		renderuj(w, "login", map[string]any{"Blad": "Twoje konto zostało zablokowane", "Login": login})
+		renderuj(w, r, "login", map[string]any{"Blad": "Twoje konto zostało zablokowane", "Login": login})
 		return
 	}
 	if err := zaloguj(w, id); err != nil {
@@ -188,7 +188,7 @@ func stronaRejestracji(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	renderuj(w, "rejestracja", map[string]any{})
+	renderuj(w, r, "rejestracja", map[string]any{})
 }
 
 func rejestracja(w http.ResponseWriter, r *http.Request) {
@@ -208,7 +208,7 @@ func rejestracja(w http.ResponseWriter, r *http.Request) {
 	}
 	if blad != "" {
 		dane["Blad"] = blad
-		renderuj(w, "rejestracja", dane)
+		renderuj(w, r, "rejestracja", dane)
 		return
 	}
 
@@ -230,7 +230,7 @@ func rejestracja(w http.ResponseWriter, r *http.Request) {
 		login, email, hash, rola).Scan(&id)
 	if err != nil {
 		dane["Blad"] = "Taki login lub email jest już zajęty"
-		renderuj(w, "rejestracja", dane)
+		renderuj(w, r, "rejestracja", dane)
 		return
 	}
 	if err := zaloguj(w, id); err != nil {
@@ -241,7 +241,7 @@ func rejestracja(w http.ResponseWriter, r *http.Request) {
 }
 
 func stronaZapomnialem(w http.ResponseWriter, r *http.Request) {
-	renderuj(w, "zapomnialem", map[string]any{})
+	renderuj(w, r, "zapomnialem", map[string]any{})
 }
 
 func zapomnialem(w http.ResponseWriter, r *http.Request) {
@@ -274,7 +274,7 @@ func zapomnialem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	renderuj(w, "zapomnialem", map[string]any{
+	renderuj(w, r, "zapomnialem", map[string]any{
 		"Info": "Jeśli konto z tym adresem istnieje, wysłaliśmy na niego link do zmiany hasła.",
 	})
 }
@@ -288,21 +288,21 @@ func uzytkownikZTokenu(token string) (int, bool) {
 func stronaResetu(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	if _, ok := uzytkownikZTokenu(token); !ok {
-		renderuj(w, "reset", map[string]any{"ZlyLink": true})
+		renderuj(w, r, "reset", map[string]any{"ZlyLink": true})
 		return
 	}
-	renderuj(w, "reset", map[string]any{"Token": token})
+	renderuj(w, r, "reset", map[string]any{"Token": token})
 }
 
 func resetHasla(w http.ResponseWriter, r *http.Request) {
 	token := r.FormValue("token")
 	id, ok := uzytkownikZTokenu(token)
 	if !ok {
-		renderuj(w, "reset", map[string]any{"ZlyLink": true})
+		renderuj(w, r, "reset", map[string]any{"ZlyLink": true})
 		return
 	}
 	if blad := sprawdzNoweHaslo(r.FormValue("haslo"), r.FormValue("haslo2")); blad != "" {
-		renderuj(w, "reset", map[string]any{"Token": token, "Blad": blad})
+		renderuj(w, r, "reset", map[string]any{"Token": token, "Blad": blad})
 		return
 	}
 	hash, err := hashujHaslo(r.FormValue("haslo"))

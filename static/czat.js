@@ -117,7 +117,11 @@ formularz.addEventListener("submit", function (e) {
 
     var dane = new FormData(formularz);
     przycisk.disabled = true;
-    fetch("/api/wiadomosci", { method: "POST", body: dane })
+    fetch("/api/wiadomosci", {
+        method: "POST",
+        body: dane,
+        headers: { "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content }
+    })
         .then(function (res) {
             if (!res.ok) {
                 return res.text().then(function (tekst) {
