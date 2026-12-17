@@ -99,6 +99,7 @@ func zaloguj(w http.ResponseWriter, id int) error {
 		Value:    token,
 		Path:     "/",
 		MaxAge:   24 * 60 * 60,
+		Secure:   true,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
@@ -179,7 +180,7 @@ func wylogowanie(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(nazwaCiasteczka); err == nil {
 		db.Exec("DELETE FROM sesje WHERE token = $1", sha(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: nazwaCiasteczka, Value: "", Path: "/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: nazwaCiasteczka, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
