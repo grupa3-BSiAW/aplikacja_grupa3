@@ -93,7 +93,7 @@ jobs:
           exit 1
 
       - name: ZAP baseline scan
-        uses: zaproxy/action-baseline@v0.14.0
+        uses: zaproxy/action-baseline@v0.15.0
         with:
           target: ${{ env.APP_URL }}
           fail_action: false
