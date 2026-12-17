@@ -38,6 +38,7 @@ func csrf(next http.Handler) http.Handler {
 				Name:     ciasteczkoCSRF,
 				Value:    token,
 				Path:     "/",
+				Secure:   true,
 				HttpOnly: true,
 				SameSite: http.SameSiteLaxMode,
 			})

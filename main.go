@@ -86,7 +86,15 @@ func main() {
 	mux.HandleFunc("POST /panel/uzytkownicy/{id}/blokada", tylkoAdmin(zmienBlokade))
 
 	log.Println("serwer dziala na " + adresStrony)
-	log.Fatal(http.ListenAndServe(":"+port, naglowki(csrf(http.NewCrossOriginProtection().Handler(mux)))))
+	serwer := &http.Server{
+		Addr:              ":" + port,
+		Handler:           naglowki(csrf(http.NewCrossOriginProtection().Handler(mux))),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	log.Fatal(serwer.ListenAndServe())
 }
 
 func wczytajSzablony() {
